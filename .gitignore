@@ -8,3 +8,6 @@ update_status.txt
 articles_cache.txt
 jan27detail.png
 jan27preview.png
+compiler/
+DocFiller.new.exe
+update_swap.cmd

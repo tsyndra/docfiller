@@ -1,4 +1,4 @@
-﻿; DocFiller v0.9
+﻿; DocFiller v0.10
 ; Заполняет бланк инвентаризации в iikoFront.
 ; Кнопка видна только если открыто окно кассы и на экране найден маркер инвентаризации.
 ; Нужны: AutoHotkey 1.1, Python 3, credentials.json, Картинка.png, config.ini
@@ -12,7 +12,7 @@ SendMode, Input
 SetKeyDelay, -1, 0
 SetTitleMatchMode, 2
 
-IniRead, AppVersion, config.ini, script, version, 0.9
+AppVersion = 0.10
 IniRead, UpdateUrl, config.ini, script, update_url, https://github.com/tsyndra/docfiller/releases/latest/download/DocFiller.zip
 IniRead, ReleaseApi, config.ini, script, release_api, https://api.github.com/repos/tsyndra/docfiller/releases/latest
 IniRead, UpdateStatus, config.ini, script, update_status, update_status.txt
@@ -45,6 +45,10 @@ Menu, Tray, Add, Выход, TrayExit
 Menu, Tray, Tip, DocFiller %AppVersion%
 Menu, Tray, Default, Версия %AppVersion%
 LogLine("старт версия " . AppVersion)
+Gosub, EnsureAutostart
+SilentUpdate := 1
+Gosub, CheckUpdate
+SilentUpdate := 0
 
 Loop
 {
@@ -198,16 +202,49 @@ TrayUpdate:
         MsgBox, 48, DocFiller, Сейчас идёт отправка. Дождитесь окончания или нажмите Esc.
         return
     }
+    SilentUpdate := 0
+    Gosub, CheckUpdate
+return
+
+EnsureAutostart:
+    RegRead, CurrentRun, HKCU, Software\Microsoft\Windows\CurrentVersion\Run, DocFiller
+    if (CurrentRun != A_ScriptFullPath)
+    {
+        RegWrite, REG_SZ, HKCU, Software\Microsoft\Windows\CurrentVersion\Run, DocFiller, %A_ScriptFullPath%
+        LogLine("автозапуск: " . A_ScriptFullPath)
+    }
+return
+
+CheckUpdate:
+    if !FileExist(A_ScriptDir . "\update.ps1")
+    {
+        LogLine("обновление пропущено: нет update.ps1")
+        return
+    }
     LogLine("проверка обновления, сейчас " . AppVersion)
-    RunWait, powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%A_ScriptDir%\update.ps1" -LocalVersion "%AppVersion%" -TargetDir "%A_ScriptDir%" -ReleaseApi "%ReleaseApi%" -UpdateUrl "%UpdateUrl%",, Hide
+    RunWait, powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%A_ScriptDir%\update.ps1" -LocalVersion "%AppVersion%" -TargetDir "%A_ScriptDir%" -RunningPath "%A_ScriptFullPath%" -ReleaseApi "%ReleaseApi%" -UpdateUrl "%UpdateUrl%",, Hide
+    if !FileExist(UpdateStatus)
+    {
+        LogLine("обновление: нет ответа")
+        if (SilentUpdate != 1)
+            MsgBox, 16, DocFiller, Не удалось проверить обновление.
+        return
+    }
     FileRead, UpdateText, %UpdateStatus%
     UpdateText := Trim(UpdateText)
     LogLine("обновление: " . UpdateText)
+    if (SubStr(UpdateText, 1, 11) = "UPDATED_EXE")
+    {
+        Run, %A_ScriptDir%\update_swap.cmd, %A_ScriptDir%, Hide
+        ExitApp
+    }
     if (SubStr(UpdateText, 1, 7) = "UPDATED")
     {
         Reload
         return
     }
+    if (SilentUpdate = 1)
+        return
     if (SubStr(UpdateText, 1, 4) = "SAME")
     {
         MsgBox, 64, DocFiller, Уже установлена актуальная версия: %AppVersion%

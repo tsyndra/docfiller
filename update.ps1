@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$LocalVersion,
     [Parameter(Mandatory = $true)][string]$TargetDir,
+    [string]$RunningPath = "",
     [string]$ReleaseApi = "https://api.github.com/repos/tsyndra/docfiller/releases/latest",
     [string]$UpdateUrl = "https://github.com/tsyndra/docfiller/releases/latest/download/DocFiller.zip"
 )
@@ -9,7 +10,8 @@ $ErrorActionPreference = "Stop"
 $statusPath = Join-Path $TargetDir "update_status.txt"
 
 function Write-Status([string]$Text) {
-    Set-Content -Path $statusPath -Value $Text -Encoding UTF8
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($statusPath, $Text, $utf8)
 }
 
 function Version-Number([string]$Value) {
@@ -24,7 +26,7 @@ function Version-Number([string]$Value) {
 
 try {
     $headers = @{ "User-Agent" = "DocFiller" }
-    $release = Invoke-RestMethod -Uri $ReleaseApi -Headers $headers
+    $release = Invoke-RestMethod -Uri $ReleaseApi -Headers $headers -TimeoutSec 20
     $remoteTag = [string]$release.tag_name
     if (-not $remoteTag) {
         throw "в релизе нет номера версии"
@@ -38,11 +40,12 @@ try {
     $zipPath = Join-Path $env:TEMP "DocFiller.zip"
     $unpack = Join-Path $env:TEMP "DocFiller-unpack"
     if (Test-Path $unpack) { Remove-Item $unpack -Recurse -Force }
-    Invoke-WebRequest -Uri $UpdateUrl -Headers $headers -OutFile $zipPath -UseBasicParsing
+    Invoke-WebRequest -Uri $UpdateUrl -Headers $headers -OutFile $zipPath -UseBasicParsing -TimeoutSec 60
     Expand-Archive -Path $zipPath -DestinationPath $unpack -Force
 
     $source = Get-ChildItem $unpack -Directory | Select-Object -First 1
     if (-not $source) { $source = Get-Item $unpack }
+
     $files = @("DocFiller.ahk", "fetch_articles.py", "requirements.txt", "README.md", "update.ps1", "config.ini")
     foreach ($name in $files) {
         $from = Join-Path $source.FullName $name
@@ -63,6 +66,25 @@ try {
         }
         Copy-Item $from (Join-Path $TargetDir $name) -Force
     }
+
+    $exeSource = Join-Path $source.FullName "DocFiller.exe"
+    if ($RunningPath -like "*.exe" -and (Test-Path $exeSource)) {
+        $staged = "$RunningPath.new"
+        Copy-Item $exeSource $staged -Force
+        $swap = Join-Path $TargetDir "update_swap.cmd"
+        $runningCmd = $RunningPath.Replace("%", "%%")
+        $stagedCmd = $staged.Replace("%", "%%")
+        @"
+@echo off
+timeout /t 2 /nobreak >nul
+move /Y "$stagedCmd" "$runningCmd"
+start "" "$runningCmd"
+del "%~f0"
+"@ | Set-Content -Path $swap -Encoding ASCII
+        Write-Status "UPDATED_EXE $remoteVersion"
+        exit 0
+    }
+
     Write-Status "UPDATED $remoteVersion"
     exit 0
 }
