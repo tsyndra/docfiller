@@ -1,0 +1,9 @@
+credentials.json
+github_token.txt
+__pycache__/
+*.pyc
+*.log
+fetch_status.txt
+articles_cache.txt
+jan27detail.png
+jan27preview.png
