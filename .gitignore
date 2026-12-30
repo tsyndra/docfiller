@@ -9,5 +9,6 @@ articles_cache.txt
 jan27detail.png
 jan27preview.png
 compiler/
+*.exe.new
 DocFiller.new.exe
 update_swap.cmd
