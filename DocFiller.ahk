@@ -1,4 +1,4 @@
-﻿; DocFiller v0.11
+﻿; DocFiller v0.12
 ; Один exe: артикулы из Google-таблицы, кнопка на экране инвентаризации iikoFront,
 ; автозапуск и самостоятельное обновление. Рядом нужны credentials.json и Картинка.png.
 
@@ -12,7 +12,7 @@ SetKeyDelay, -1, 0
 SetTitleMatchMode, 2
 FileEncoding, UTF-8
 
-AppVersion = 0.11
+AppVersion = 0.12
 SpreadsheetId = 1dEkM99X64q8RpgPch-hO839Mi2-4xhYCLil9fBsPtYM
 SheetName = Sheet1
 PadWidth = 5

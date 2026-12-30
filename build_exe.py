@@ -63,6 +63,7 @@ def build() -> Path:
     pe.write(str(out))
     drop_stale_resource_section(out)
     close_resource_gap(out)
+    fix_named_resource_counts(out)
     return out
 
 
@@ -136,6 +137,40 @@ def close_resource_gap(path: Path) -> None:
     walk(pe.DIRECTORY_ENTRY_RESOURCE)
     aligned = (rsrc.Misc_VirtualSize + align - 1) & ~(align - 1)
     struct.pack_into("<I", data, pe.OPTIONAL_HEADER.get_file_offset() + 56, want + aligned)
+    path.write_bytes(data)
+
+
+def fix_named_resource_counts(path: Path) -> None:
+    """LIEF пишет имя >AUTOHOTKEY SCRIPT<, но считает его числовым id. FindResource тогда не находит скрипт."""
+    import struct
+
+    import pefile
+
+    pe = pefile.PE(str(path))
+    rsrc = next(section for section in pe.sections if section.Name.startswith(b".rsrc"))
+    data = bytearray(path.read_bytes())
+    base = rsrc.PointerToRawData
+
+    def walk(offset: int) -> None:
+        named = struct.unpack_from("<H", data, base + offset + 12)[0]
+        ids = struct.unpack_from("<H", data, base + offset + 14)[0]
+        entries = named + ids
+        real_named = 0
+        real_ids = 0
+        cursor = offset + 16
+        for _ in range(entries):
+            name, child = struct.unpack_from("<II", data, base + cursor)
+            if name & 0x80000000:
+                real_named += 1
+            else:
+                real_ids += 1
+            if child & 0x80000000:
+                walk(child & 0x7FFFFFFF)
+            cursor += 8
+        if real_named != named or real_ids != ids:
+            struct.pack_into("<HH", data, base + offset + 12, real_named, real_ids)
+
+    walk(0)
     path.write_bytes(data)
 
 
