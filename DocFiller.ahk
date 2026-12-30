@@ -1,4 +1,4 @@
-﻿; DocFiller v0.8
+﻿; DocFiller v0.9
 ; Заполняет бланк инвентаризации в iikoFront.
 ; Кнопка видна только если открыто окно кассы и на экране найден маркер инвентаризации.
 ; Нужны: AutoHotkey 1.1, Python 3, credentials.json, Картинка.png, config.ini
@@ -12,7 +12,10 @@ SendMode, Input
 SetKeyDelay, -1, 0
 SetTitleMatchMode, 2
 
-IniRead, AppVersion, config.ini, script, version, 0.8
+IniRead, AppVersion, config.ini, script, version, 0.9
+IniRead, UpdateUrl, config.ini, script, update_url, https://github.com/tsyndra/docfiller/releases/latest/download/DocFiller.zip
+IniRead, ReleaseApi, config.ini, script, release_api, https://api.github.com/repos/tsyndra/docfiller/releases/latest
+IniRead, UpdateStatus, config.ini, script, update_status, update_status.txt
 IniRead, WindowTitle, config.ini, script, window, iikoFront
 IniRead, ImageFile, config.ini, script, image, Картинка.png
 IniRead, CacheFile, config.ini, script, cache, articles_cache.txt
@@ -195,8 +198,22 @@ TrayUpdate:
         MsgBox, 48, DocFiller, Сейчас идёт отправка. Дождитесь окончания или нажмите Esc.
         return
     }
-    LogLine("обновление: перезапуск версии " . AppVersion)
-    Reload
+    LogLine("проверка обновления, сейчас " . AppVersion)
+    RunWait, powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%A_ScriptDir%\update.ps1" -LocalVersion "%AppVersion%" -TargetDir "%A_ScriptDir%" -ReleaseApi "%ReleaseApi%" -UpdateUrl "%UpdateUrl%",, Hide
+    FileRead, UpdateText, %UpdateStatus%
+    UpdateText := Trim(UpdateText)
+    LogLine("обновление: " . UpdateText)
+    if (SubStr(UpdateText, 1, 7) = "UPDATED")
+    {
+        Reload
+        return
+    }
+    if (SubStr(UpdateText, 1, 4) = "SAME")
+    {
+        MsgBox, 64, DocFiller, Уже установлена актуальная версия: %AppVersion%
+        return
+    }
+    MsgBox, 16, DocFiller, Не удалось обновить.`n%UpdateText%
 return
 
 TrayExit:
